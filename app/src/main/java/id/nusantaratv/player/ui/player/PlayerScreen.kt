@@ -1,7 +1,9 @@
 package id.nusantaratv.player.ui.player
 
 import android.app.Activity
+import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.net.Uri
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
@@ -37,19 +39,21 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.FullscreenExit
+import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SignalWifiOff
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
-import androidx.compose.material.icons.rounded.VolumeOff
-import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -90,11 +94,15 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import id.nusantaratv.player.data.model.TvChannel
@@ -108,6 +116,7 @@ import id.nusantaratv.player.ui.theme.TextPrimary
 import id.nusantaratv.player.ui.theme.TextSecondary
 import kotlinx.coroutines.delay
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import java.util.concurrent.TimeUnit
 
 private val RESIZE_MODES = listOf(
@@ -115,6 +124,9 @@ private val RESIZE_MODES = listOf(
     AspectRatioFrameLayout.RESIZE_MODE_FILL to "Penuh",
     AspectRatioFrameLayout.RESIZE_MODE_ZOOM to "Zoom",
 )
+
+private const val DEFAULT_USER_AGENT =
+    "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
 
 @OptIn(UnstableApi::class)
 @Composable
@@ -133,31 +145,64 @@ fun PlayerScreen(
     val activity = context as? Activity
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    var isBuffering by remember { mutableStateOf(true) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
+    val sources = remember(channel.id, channel.streamUrl, channel.backupSources) {
+        channel.allSources
+    }
+
+    var sourceIndex by remember(channel.id) { mutableIntStateOf(0) }
+    var useHttp11Fallback by remember(channel.id) { mutableStateOf(false) }
+    var isBuffering by remember(channel.id) { mutableStateOf(true) }
+    var statusNotice by remember(channel.id) { mutableStateOf<String?>(null) }
+    var errorMessage by remember(channel.id) { mutableStateOf<String?>(null) }
     var controlsVisible by remember { mutableStateOf(true) }
     var showChannelDrawer by remember { mutableStateOf(false) }
     var isFullscreen by remember { mutableStateOf(false) }
     var isMuted by remember { mutableStateOf(false) }
     var resizeIndex by remember { mutableIntStateOf(0) }
-    var retryToken by remember { mutableIntStateOf(0) }
+    var retryToken by remember(channel.id) { mutableIntStateOf(0) }
+    var hasVideoTrack by remember(channel.id) { mutableStateOf(false) }
+    var hasAudioTrack by remember(channel.id) { mutableStateOf(false) }
+    var streamResolution by remember(channel.id) { mutableStateOf<String?>(null) }
+    var failedSourceCount by remember(channel.id) { mutableIntStateOf(0) }
 
-    val okHttpClient = remember {
+    val okHttpDefault = remember {
         OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(20, TimeUnit.SECONDS)
+            .connectTimeout(12, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
             .followRedirects(true)
             .followSslRedirects(true)
             .retryOnConnectionFailure(true)
             .build()
     }
 
+    val okHttpHttp11 = remember {
+        OkHttpClient.Builder()
+            .protocols(listOf(Protocol.HTTP_1_1))
+            .connectTimeout(12, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .retryOnConnectionFailure(true)
+            .build()
+    }
+
+    val trackSelector = remember {
+        DefaultTrackSelector(context).apply {
+            setParameters(
+                buildUponParameters()
+                    .setForceLowestBitrate(false)
+                    .setPreferredAudioLanguages("id", "en")
+            )
+        }
+    }
+
     val exoPlayer = remember {
         val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(15_000, 50_000, 2_500, 5_000)
+            .setBufferDurationsMs(12_000, 45_000, 2_000, 4_000)
             .build()
 
         ExoPlayer.Builder(context)
+            .setTrackSelector(trackSelector)
             .setLoadControl(loadControl)
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -169,39 +214,109 @@ fun PlayerScreen(
             .build()
             .apply {
                 playWhenReady = true
+                volume = 1f
             }
     }
 
-    // Load or reload stream whenever channel or retryToken changes
-    LaunchedEffect(channel.streamUrl, retryToken) {
+    fun tryNextSourceOrFail(reason: String) {
+        if (!useHttp11Fallback) {
+            // Try HTTP/1.1 first for CDNs with HTTP/2 PROTOCOL_ERROR (e.g., detik/transmedia)
+            useHttp11Fallback = true
+            statusNotice = "Mencoba koneksi kompatibel (HTTP/1.1)..."
+            retryToken++
+            return
+        }
+        val nextFailed = failedSourceCount + 1
+        failedSourceCount = nextFailed
+        if (sources.size > 1 && nextFailed < sources.size) {
+            useHttp11Fallback = false
+            sourceIndex = (sourceIndex + 1) % sources.size
+            statusNotice = "Beralih ke server cadangan (${sourceIndex + 1}/${sources.size})..."
+            retryToken++
+        } else {
+            isBuffering = false
+            statusNotice = null
+            errorMessage = reason
+        }
+    }
+
+    // Load stream whenever channel, mirror index, HTTP mode, or retry changes
+    LaunchedEffect(channel.id, sourceIndex, useHttp11Fallback, retryToken) {
+        val activeSource = sources.getOrElse(sourceIndex) { sources.first() }
         isBuffering = true
         errorMessage = null
+        hasVideoTrack = false
+        hasAudioTrack = false
+        streamResolution = null
 
-        val headers = mutableMapOf<String, String>()
-        if (!channel.referrer.isNullOrBlank()) {
-            headers["Referer"] = channel.referrer
+        val headers = mutableMapOf(
+            "Accept" to "*/*",
+            "Accept-Language" to "id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7",
+        )
+        if (!activeSource.referrer.isNullOrBlank()) {
+            headers["Referer"] = activeSource.referrer
         }
-        val ua = channel.userAgent?.takeIf { it.isNotBlank() }
-            ?: "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+        if (!activeSource.origin.isNullOrBlank()) {
+            headers["Origin"] = activeSource.origin
+        }
 
-        val dataSourceFactory = OkHttpDataSource.Factory(okHttpClient)
+        val ua = activeSource.userAgent?.takeIf { it.isNotBlank() } ?: DEFAULT_USER_AGENT
+        val client = if (useHttp11Fallback) okHttpHttp11 else okHttpDefault
+
+        val dataSourceFactory = OkHttpDataSource.Factory(client)
             .setUserAgent(ua)
             .setDefaultRequestProperties(headers)
 
-        val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
-        val mediaItemBuilder = MediaItem.Builder().setUri(channel.streamUrl)
-        if (channel.streamUrl.contains(".m3u8", ignoreCase = true)) {
-            mediaItemBuilder.setMimeType(MimeTypes.APPLICATION_M3U8)
-        }
-        val mediaSource = mediaSourceFactory.createMediaSource(mediaItemBuilder.build())
+        val liveConfig = MediaItem.LiveConfiguration.Builder()
+            .setTargetOffsetMs(6_000L)
+            .build()
 
+        val mediaItemBuilder = MediaItem.Builder()
+            .setUri(activeSource.url)
+            .setLiveConfiguration(liveConfig)
+
+        val isHls = activeSource.url.contains(".m3u8", ignoreCase = true) ||
+            activeSource.url.contains("hls", ignoreCase = true) ||
+            activeSource.url.contains("smil:", ignoreCase = true)
+
+        val mediaSource = if (isHls) {
+            mediaItemBuilder.setMimeType(MimeTypes.APPLICATION_M3U8)
+            HlsMediaSource.Factory(dataSourceFactory)
+                .setAllowChunklessPreparation(false)
+                .createMediaSource(mediaItemBuilder.build())
+        } else {
+            DefaultMediaSourceFactory(dataSourceFactory)
+                .createMediaSource(mediaItemBuilder.build())
+        }
+
+        exoPlayer.stop()
+        exoPlayer.clearMediaItems()
+        exoPlayer.volume = if (isMuted) 0f else 1f
         exoPlayer.setMediaSource(mediaSource)
         exoPlayer.prepare()
         exoPlayer.playWhenReady = true
     }
 
-    // Listener for buffering & friendly error messages
-    DisposableEffect(exoPlayer) {
+    // Stall watchdog: if buffering lasts >12s with no error, auto-failover to next server
+    LaunchedEffect(isBuffering, errorMessage, sourceIndex, useHttp11Fallback, retryToken) {
+        if (isBuffering && errorMessage == null) {
+            delay(12_000L)
+            if (isBuffering && errorMessage == null) {
+                tryNextSourceOrFail("Server terlalu lama merespons. Silakan coba lagi atau pilih saluran lain.")
+            }
+        }
+    }
+
+    // Clear temporary failover notice after a few seconds once playing
+    LaunchedEffect(statusNotice, isBuffering) {
+        if (statusNotice != null && !isBuffering) {
+            delay(2_500L)
+            statusNotice = null
+        }
+    }
+
+    // Listener for buffering, video+audio tracks, and automatic mirror failover
+    DisposableEffect(exoPlayer, channel.id, sources) {
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 when (playbackState) {
@@ -209,31 +324,61 @@ fun PlayerScreen(
                     Player.STATE_READY -> {
                         isBuffering = false
                         errorMessage = null
+                        failedSourceCount = 0
                     }
                     Player.STATE_ENDED -> {
-                        isBuffering = false
-                        errorMessage = "Siaran berakhir atau terputus dari server."
+                        tryNextSourceOrFail("Siaran berakhir atau terputus dari server.")
                     }
                     Player.STATE_IDLE -> Unit
                 }
             }
 
+            override fun onTracksChanged(tracks: Tracks) {
+                var foundVideo = false
+                var foundAudio = false
+                for (group in tracks.groups) {
+                    if (group.isSelected) {
+                        when (group.type) {
+                            C.TRACK_TYPE_VIDEO -> foundVideo = true
+                            C.TRACK_TYPE_AUDIO -> foundAudio = true
+                        }
+                    }
+                }
+                hasVideoTrack = foundVideo
+                hasAudioTrack = foundAudio
+            }
+
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                if (videoSize.width > 0 && videoSize.height > 0) {
+                    streamResolution = "${videoSize.height}p"
+                    hasVideoTrack = true
+                }
+            }
+
             override fun onPlayerError(error: PlaybackException) {
-                isBuffering = false
-                errorMessage = when {
-                    channel.isGeoBlocked -> "Saluran ini kemungkinan dibatasi wilayah (geo-blocked) atau server sedang sibuk."
+                val friendlyReason = when {
+                    channel.isGeoBlocked ->
+                        "Saluran ini kemungkinan dibatasi wilayah (geo-blocked) atau server sedang penuh."
                     error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
                         error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->
                         "Koneksi ke server siaran terputus atau waktu habis."
                     error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ->
                         "Server siaran sedang tidak tersedia (HTTP error)."
-                    else -> "Saluran sedang offline atau format siaran tidak didukung."
+                    else ->
+                        "Saluran sedang offline atau format siaran tidak didukung perangkat."
                 }
+                tryNextSourceOrFail(friendlyReason)
             }
         }
         exoPlayer.addListener(listener)
         onDispose {
             exoPlayer.removeListener(listener)
+        }
+    }
+
+    // Release player once when leaving PlayerScreen
+    DisposableEffect(Unit) {
+        onDispose {
             exoPlayer.release()
         }
     }
@@ -321,6 +466,7 @@ fun PlayerScreen(
                 PlayerView(ctx).apply {
                     player = exoPlayer
                     useController = false
+                    setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
                     keepScreenOn = true
                     layoutParams = FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
@@ -349,7 +495,7 @@ fun PlayerScreen(
                     if (!isInPipMode) {
                         Spacer(Modifier.height(10.dp))
                         Text(
-                            text = "Memuat siaran ${channel.name}...",
+                            text = statusNotice ?: "Memuat siaran ${channel.name}...",
                             color = TextPrimary,
                             fontSize = 13.sp,
                         )
@@ -358,12 +504,31 @@ fun PlayerScreen(
             }
         }
 
+        // Brief failover pill when already ready
+        if (!isBuffering && statusNotice != null && !isInPipMode && errorMessage == null) {
+            Surface(
+                color = Color.Black.copy(alpha = 0.72f),
+                shape = RoundedCornerShape(20.dp),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 68.dp),
+            ) {
+                Text(
+                    text = statusNotice.orEmpty(),
+                    color = GoldFavorite,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                )
+            }
+        }
+
         // Error overlay
         if (errorMessage != null && !isInPipMode) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(ObsidianBg.copy(alpha = 0.88f)),
+                    .background(ObsidianBg.copy(alpha = 0.90f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Column(
@@ -393,7 +558,12 @@ fun PlayerScreen(
                     Spacer(Modifier.height(20.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Button(
-                            onClick = { retryToken++ },
+                            onClick = {
+                                failedSourceCount = 0
+                                useHttp11Fallback = false
+                                sourceIndex = 0
+                                retryToken++
+                            },
                             colors = ButtonDefaults.buttonColors(containerColor = CrimsonAccent),
                         ) {
                             Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -404,6 +574,22 @@ fun PlayerScreen(
                             Icon(Icons.Rounded.SkipNext, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Berikutnya", color = TextPrimary)
+                        }
+                    }
+                    if (!channel.officialWebUrl.isNullOrBlank()) {
+                        Spacer(Modifier.height(12.dp))
+                        OutlinedButton(
+                            onClick = {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(Intent.ACTION_VIEW, Uri.parse(channel.officialWebUrl))
+                                    )
+                                }
+                            }
+                        ) {
+                            Icon(Icons.Rounded.OpenInBrowser, contentDescription = null, tint = GoldFavorite, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Tonton di Web Resmi Gratis", color = GoldFavorite)
                         }
                     }
                 }
@@ -477,13 +663,21 @@ fun PlayerScreen(
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Medium,
                             )
-                            if (!channel.quality.isNullOrBlank()) {
+                            val badgeText = buildString {
+                                val res = streamResolution ?: channel.quality
+                                if (!res.isNullOrBlank()) append(res)
+                                if (hasVideoTrack && hasAudioTrack) {
+                                    if (isNotEmpty()) append(" • ")
+                                    append("V+A")
+                                }
+                            }
+                            if (badgeText.isNotBlank()) {
                                 Surface(
-                                    color = Color.White.copy(alpha = 0.16f),
+                                    color = if (hasVideoTrack && hasAudioTrack) LiveEmerald.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.16f),
                                     shape = RoundedCornerShape(4.dp),
                                 ) {
                                     Text(
-                                        text = channel.quality,
+                                        text = badgeText,
                                         color = Color.White,
                                         fontSize = 9.sp,
                                         fontWeight = FontWeight.Bold,
@@ -527,7 +721,7 @@ fun PlayerScreen(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         IconButton(onClick = onPrevChannel) {
                             Icon(
@@ -537,7 +731,10 @@ fun PlayerScreen(
                                 modifier = Modifier.size(28.dp),
                             )
                         }
-                        IconButton(onClick = { retryToken++ }) {
+                        IconButton(onClick = {
+                            failedSourceCount = 0
+                            retryToken++
+                        }) {
                             Icon(
                                 Icons.Rounded.Refresh,
                                 contentDescription = "Muat Ulang",
@@ -552,24 +749,56 @@ fun PlayerScreen(
                                 modifier = Modifier.size(28.dp),
                             )
                         }
+
+                        if (sources.size > 1) {
+                            Spacer(Modifier.width(4.dp))
+                            Surface(
+                                color = Color.White.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.clickable {
+                                    failedSourceCount = 0
+                                    useHttp11Fallback = false
+                                    sourceIndex = (sourceIndex + 1) % sources.size
+                                    statusNotice = "Server ${sourceIndex + 1}/${sources.size}"
+                                },
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Dns,
+                                        contentDescription = "Ganti Server",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                    Text(
+                                        text = "S${sourceIndex + 1}/${sources.size}",
+                                        color = Color.White,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
+                        }
                     }
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         IconButton(onClick = {
                             isMuted = !isMuted
                             exoPlayer.volume = if (isMuted) 0f else 1f
                         }) {
                             Icon(
-                                imageVector = if (isMuted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
+                                imageVector = if (isMuted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
                                 contentDescription = "Suara",
                                 tint = Color.White,
                             )
                         }
 
-                        // Aspect ratio cycle chip
                         Surface(
                             color = Color.White.copy(alpha = 0.14f),
                             shape = RoundedCornerShape(8.dp),
@@ -696,7 +925,12 @@ fun PlayerScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    text = item.category,
+                                    text = buildString {
+                                        append(item.category)
+                                        if (item.backupSources.isNotEmpty()) {
+                                            append(" • ${item.allSources.size} server")
+                                        }
+                                    },
                                     color = TextSecondary,
                                     fontSize = 11.sp,
                                     maxLines = 1,

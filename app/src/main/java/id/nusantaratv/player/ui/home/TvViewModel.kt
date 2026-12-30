@@ -236,7 +236,7 @@ class TvViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deletePlaylist(playlist: PlaylistSource) {
-        if (playlist.isDefault) return
+        if (PlaylistSource.PRESETS.any { it.id == playlist.id }) return
         val updated = _uiState.value.playlists.filterNot { it.id == playlist.id }
         prefs.saveCustomPlaylists(updated)
         _uiState.update { it.copy(playlists = updated) }

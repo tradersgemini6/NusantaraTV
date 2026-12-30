@@ -1,5 +1,12 @@
 package id.nusantaratv.player.data.model
 
+data class StreamSource(
+    val url: String,
+    val userAgent: String? = null,
+    val referrer: String? = null,
+    val origin: String? = null,
+)
+
 data class TvChannel(
     val id: String,
     val name: String,
@@ -8,6 +15,9 @@ data class TvChannel(
     val streamUrl: String,
     val userAgent: String? = null,
     val referrer: String? = null,
+    val origin: String? = null,
+    val backupSources: List<StreamSource> = emptyList(),
+    val officialWebUrl: String? = null,
     val quality: String? = null,
     val isGeoBlocked: Boolean = false,
     val isNot247: Boolean = false,
@@ -15,9 +25,19 @@ data class TvChannel(
     val isFavorite: Boolean = false,
     val isCustom: Boolean = false,
 ) {
+    val allSources: List<StreamSource>
+        get() = listOf(
+            StreamSource(
+                url = streamUrl,
+                userAgent = userAgent,
+                referrer = referrer,
+                origin = origin,
+            )
+        ) + backupSources
+
     val initials: String
         get() {
-            val words = name.split(" ", "-", ".").filter { it.isNotBlank() }
+            val words = name.split(" ", "-", ".", "/").filter { it.isNotBlank() }
             return when {
                 words.isEmpty() -> "TV"
                 words.size == 1 -> words[0].take(3).uppercase()

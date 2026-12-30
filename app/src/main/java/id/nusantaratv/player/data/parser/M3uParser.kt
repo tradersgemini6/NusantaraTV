@@ -1,5 +1,6 @@
 package id.nusantaratv.player.data.parser
 
+import id.nusantaratv.player.data.model.StreamSource
 import id.nusantaratv.player.data.model.TvChannel
 import org.json.JSONObject
 import java.security.MessageDigest
@@ -10,38 +11,39 @@ object M3uParser {
     private val QUALITY_REGEX = Regex("""\b(2160p|1080p|720p|576[pi]|480p|360p|240p)\b""", RegexOption.IGNORE_CASE)
 
     private val NATIONAL_PRIORITY_KEYWORDS = listOf(
-        "tvri nasional", "tvri hd", "tvri world", "tvri sport", "tvri",
-        "rcti", "mnctv", "gtv", "inews",
+        "tvri nasional", "tvri sport", "tvri world", "tvri hd", "tvri",
         "sctv", "indosiar", "moji",
+        "metro tv", "metrotv", "tvone", "tv one", "kompas tv", "kompastv",
+        "inews", "btv", "beritasatu", "berita satu", "bn channel",
+        "rcti", "mnctv", "gtv",
         "trans tv", "trans7", "trans 7",
-        "antv", "tvone", "tv one",
-        "metro tv", "metrotv",
-        "kompas tv", "kompastv",
-        "cnn indonesia", "cnbc indonesia",
-        "btv", "beritasatu", "berita satu", "bn channel",
-        "rtv", "mdtv", "net tv",
-        "daai tv", "nusantara tv", "garuda tv",
-        "jawa pos tv", "jak tv", "sin po",
+        "antv", "rtv", "mdtv", "net tv",
+        "nusantara tv", "garuda tv", "magna channel", "daai tv",
+        "jawa pos tv", "jak tv", "aktv", "sin po",
     )
 
     private val NEWS_KEYWORDS = listOf(
         "news", "berita", "cnn", "cnbc", "metro tv", "kompas", "tvone", "tv one",
-        "btv", "inews", "bn channel", "idx", "sin po", "elshinta"
+        "btv", "inews", "bn channel", "idx", "sin po", "elshinta", "suara surabaya"
     )
 
     private val RELIGIOUS_KEYWORDS = listOf(
         "religi", "islam", "muslim", "quran", "rodja", "yufid", "surau", "wesal",
-        "ashil", "tvmu", "tv9", "nabawi", "daai", "dhamma", "dmi", "fajar",
-        "i am channel", "hope", "life", "katolik", "kristen", "mta", "fatwa", "tawaf"
+        "ashil", "ashiil", "tvmu", "tv mu", "tv9", "nabawi", "daai", "dhamma", "dmi",
+        "fajar", "i am channel", "hope", "katolik", "kristen", "mta", "fatwa", "tawaf",
+        "ahsan", "al-iman", "al wafa", "madani", "mqtv", "salam tv", "angel tv"
     )
 
     private val SPORTS_KEYWORDS = listOf("sport", "bola", "olahraga")
     private val BUSINESS_KEYWORDS = listOf("business", "bisnis", "cnbc", "idx", "ekonomi")
-    private val EDUCATION_KEYWORDS = listOf("education", "pendidikan", "edukasi", "knowledge", "kampus", "ugtv")
-    private val ENTERTAINMENT_KEYWORDS = listOf("entertainment", "hiburan", "music", "musik", "lifestyle", "cooking", "kuliner", "showbiz", "movie", "film", "kids", "anak", "anime")
+    private val EDUCATION_KEYWORDS = listOf("education", "pendidikan", "edukasi", "knowledge", "kampus", "ugtv", "usm tv")
+    private val ENTERTAINMENT_KEYWORDS = listOf(
+        "entertainment", "hiburan", "music", "musik", "lifestyle", "cooking",
+        "kuliner", "showbiz", "movie", "film", "kids", "anak", "anime", "indonesiana", "ficom"
+    )
 
     fun parse(content: String): List<TvChannel> {
-        val channels = mutableListOf<TvChannel>()
+        val rawChannels = mutableListOf<TvChannel>()
         val seenUrls = mutableSetOf<String>()
         val lines = content.lineSequence().map { it.trim() }.toList()
 
@@ -51,6 +53,9 @@ object M3uParser {
         var pendingGroup: String? = null
         var pendingUserAgent: String? = null
         var pendingReferrer: String? = null
+        var pendingOrigin: String? = null
+        var pendingOfficialWeb: String? = null
+        val pendingBackups = mutableListOf<StreamSource>()
 
         fun resetPending() {
             pendingName = null
@@ -59,6 +64,9 @@ object M3uParser {
             pendingGroup = null
             pendingUserAgent = null
             pendingReferrer = null
+            pendingOrigin = null
+            pendingOfficialWeb = null
+            pendingBackups.clear()
         }
 
         for (line in lines) {
@@ -86,6 +94,8 @@ object M3uParser {
                     pendingUserAgent = attrs["http-user-agent"]?.takeIf { it.isNotBlank() }
                     pendingReferrer = attrs["http-referrer"]?.takeIf { it.isNotBlank() }
                         ?: attrs["http-referer"]?.takeIf { it.isNotBlank() }
+                    pendingOrigin = attrs["http-origin"]?.takeIf { it.isNotBlank() }
+                    pendingOfficialWeb = attrs["official-url"]?.takeIf { it.isNotBlank() }
 
                     pendingName = rawTitle.ifBlank { attrs["tvg-name"].orEmpty() }
                 }
@@ -100,6 +110,25 @@ object M3uParser {
                             opt.startsWith("http-referer=", ignoreCase = true) -> {
                             pendingReferrer = opt.substringAfter("=").trim().takeIf { it.isNotBlank() }
                         }
+                        opt.startsWith("http-origin=", ignoreCase = true) -> {
+                            pendingOrigin = opt.substringAfter("=").trim().takeIf { it.isNotBlank() }
+                        }
+                    }
+                }
+
+                line.startsWith("#KODIPROP:inputstream.adaptive.stream_headers=", ignoreCase = true) -> {
+                    val raw = line.substringAfter("=").trim()
+                    raw.split("|").forEach { pair ->
+                        val idx = pair.indexOf('=')
+                        if (idx > 0) {
+                            val key = pair.substring(0, idx).trim().lowercase()
+                            val value = pair.substring(idx + 1).trim().takeIf { it.isNotBlank() } ?: return@forEach
+                            when (key) {
+                                "user-agent" -> pendingUserAgent = pendingUserAgent ?: value
+                                "referer", "referrer" -> pendingReferrer = pendingReferrer ?: value
+                                "origin" -> pendingOrigin = pendingOrigin ?: value
+                            }
+                        }
                     }
                 }
 
@@ -108,17 +137,33 @@ object M3uParser {
                     runCatching {
                         val obj = JSONObject(rawJson)
                         obj.keys().forEach { key ->
-                            val value = obj.optString(key).takeIf { it.isNotBlank() }
-                            if (key.equals("user-agent", ignoreCase = true) && value != null) {
-                                pendingUserAgent = value
-                            } else if (
-                                (key.equals("referer", ignoreCase = true) ||
-                                    key.equals("referrer", ignoreCase = true)) &&
-                                value != null
-                            ) {
-                                pendingReferrer = value
+                            val value = obj.optString(key).takeIf { it.isNotBlank() } ?: return@forEach
+                            when (key.lowercase()) {
+                                "user-agent" -> pendingUserAgent = value
+                                "referer", "referrer" -> pendingReferrer = value
+                                "origin" -> pendingOrigin = value
                             }
                         }
+                    }
+                }
+
+                line.startsWith("#EXTWEB:") -> {
+                    pendingOfficialWeb = line.removePrefix("#EXTWEB:").trim().takeIf { it.startsWith("http", true) }
+                }
+
+                line.startsWith("#EXTBACKUP:") -> {
+                    // Format: #EXTBACKUP:url|userAgent|referrer|origin
+                    val parts = line.removePrefix("#EXTBACKUP:").split("|")
+                    val backupUrl = parts.getOrNull(0)?.trim().orEmpty()
+                    if (backupUrl.startsWith("http", true)) {
+                        pendingBackups.add(
+                            StreamSource(
+                                url = backupUrl,
+                                userAgent = parts.getOrNull(1)?.trim()?.takeIf { it.isNotBlank() },
+                                referrer = parts.getOrNull(2)?.trim()?.takeIf { it.isNotBlank() },
+                                origin = parts.getOrNull(3)?.trim()?.takeIf { it.isNotBlank() },
+                            )
+                        )
                     }
                 }
 
@@ -131,7 +176,7 @@ object M3uParser {
                     val url = line
                     val rawName = pendingName?.takeIf { it.isNotBlank() } ?: "Saluran TV"
                     if (seenUrls.add(url)) {
-                        channels.add(
+                        rawChannels.add(
                             buildChannel(
                                 rawName = rawName,
                                 tvgId = pendingTvgId,
@@ -140,6 +185,9 @@ object M3uParser {
                                 streamUrl = url,
                                 userAgent = pendingUserAgent,
                                 referrer = pendingReferrer,
+                                origin = pendingOrigin ?: deriveOrigin(pendingReferrer),
+                                backupSources = pendingBackups.toList(),
+                                officialWebUrl = pendingOfficialWeb,
                             )
                         )
                     }
@@ -148,12 +196,41 @@ object M3uParser {
             }
         }
 
-        return channels.sortedWith(
+        // Merge duplicate normalized channel names into backupSources so the user gets 1 clean card per station
+        val merged = linkedMapOf<String, TvChannel>()
+        for (ch in rawChannels) {
+            val key = ch.name.lowercase().replace(Regex("[^a-z0-9]"), "")
+            val existing = merged[key]
+            if (existing == null) {
+                merged[key] = ch
+            } else {
+                val extra = StreamSource(ch.streamUrl, ch.userAgent, ch.referrer, ch.origin)
+                val allExistingUrls = existing.allSources.map { it.url }.toSet()
+                val newBackups = (listOf(extra) + ch.backupSources).filter { it.url !in allExistingUrls }
+                merged[key] = existing.copy(
+                    backupSources = existing.backupSources + newBackups,
+                    logoUrl = existing.logoUrl ?: ch.logoUrl,
+                    officialWebUrl = existing.officialWebUrl ?: ch.officialWebUrl,
+                )
+            }
+        }
+
+        return merged.values.sortedWith(
             compareByDescending<TvChannel> { it.isNationalPriority }
                 .thenBy { if (it.isGeoBlocked) 1 else 0 }
                 .thenBy { priorityRank(it.name) }
                 .thenBy { it.name.lowercase() }
         )
+    }
+
+    private fun deriveOrigin(referrer: String?): String? {
+        if (referrer.isNullOrBlank()) return null
+        return runCatching {
+            val uri = java.net.URI(referrer)
+            val scheme = uri.scheme ?: return null
+            val host = uri.host ?: return null
+            "$scheme://$host"
+        }.getOrNull()
     }
 
     private fun findHeaderCommaIndex(line: String): Int {
@@ -174,6 +251,9 @@ object M3uParser {
         streamUrl: String,
         userAgent: String?,
         referrer: String?,
+        origin: String?,
+        backupSources: List<StreamSource>,
+        officialWebUrl: String?,
     ): TvChannel {
         val isGeoBlocked = rawName.contains("[Geo-blocked]", ignoreCase = true)
         val isNot247 = rawName.contains("[Not 24/7]", ignoreCase = true)
@@ -188,7 +268,7 @@ object M3uParser {
         val cleanName = rawName
             .replace(Regex("""\[Geo-blocked]""", RegexOption.IGNORE_CASE), "")
             .replace(Regex("""\[Not 24/7]""", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("""\(\s*(2160p|1080p|720p|576[pi]|480p|360p|240p)\s*\)""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""\(\s*(2160p|1080p|720p|576[pi]|480p|360p|240p|HD|SD)\s*\)""", RegexOption.IGNORE_CASE), "")
             .replace(Regex("""\(\s*Indonesia\s*\)""", RegexOption.IGNORE_CASE), "")
             .replace(Regex("""\s{2,}"""), " ")
             .trim()
@@ -210,6 +290,9 @@ object M3uParser {
             streamUrl = streamUrl,
             userAgent = userAgent,
             referrer = referrer,
+            origin = origin,
+            backupSources = backupSources,
+            officialWebUrl = officialWebUrl,
             quality = quality,
             isGeoBlocked = isGeoBlocked,
             isNot247 = isNot247,
@@ -219,7 +302,7 @@ object M3uParser {
 
     private fun isRegionalTvri(lowerName: String): Boolean {
         if (!lowerName.startsWith("tvri ")) return false
-        val nationalTvri = setOf("tvri hd", "tvri nasional", "tvri world", "tvri sport", "tvri kanal 3", "tvri budaya")
+        val nationalTvri = setOf("tvri hd", "tvri nasional", "tvri world", "tvri sport", "tvri sport hd", "tvri kanal 3", "tvri budaya")
         return lowerName !in nationalTvri
     }
 
@@ -236,17 +319,19 @@ object M3uParser {
         val group = rawGroup.orEmpty().lowercase()
 
         return when {
-            group.contains("sport") || SPORTS_KEYWORDS.any { lowerName.contains(it) } -> "Olahraga"
-            group.contains("business") || BUSINESS_KEYWORDS.any { lowerName.contains(it) } -> "Bisnis"
+            group == "nasional" -> "Nasional"
+            group == "berita" -> "Berita"
+            group == "olahraga" || group.contains("sport") || SPORTS_KEYWORDS.any { lowerName.contains(it) } -> "Olahraga"
+            group == "bisnis" || group.contains("business") || BUSINESS_KEYWORDS.any { lowerName.contains(it) } -> "Bisnis"
             group.contains("news") || group.contains("legislative") || NEWS_KEYWORDS.any { lowerName.contains(it) } -> "Berita"
-            group.contains("religious") || RELIGIOUS_KEYWORDS.any { lowerName.contains(it) } -> "Religi"
-            group.contains("education") || EDUCATION_KEYWORDS.any { lowerName.contains(it) } -> "Pendidikan"
-            group.contains("entertainment") || group.contains("music") || group.contains("lifestyle") ||
+            group == "religi" || group.contains("religious") || RELIGIOUS_KEYWORDS.any { lowerName.contains(it) } -> "Religi"
+            group == "pendidikan" || group.contains("education") || EDUCATION_KEYWORDS.any { lowerName.contains(it) } -> "Pendidikan"
+            group == "hiburan" || group.contains("entertainment") || group.contains("music") || group.contains("lifestyle") ||
                 group.contains("cooking") || group.contains("movie") || group.contains("kids") ||
                 group.contains("culture") || ENTERTAINMENT_KEYWORDS.any { lowerName.contains(it) } -> "Hiburan"
             isNational -> "Nasional"
             isRegionalTvri(lowerName) -> "Daerah"
-            group.isBlank() || group == "undefined" || group == "general" -> "Daerah"
+            group.isBlank() || group == "undefined" || group == "general" || group == "suplemen" -> "Daerah"
             else -> "Lainnya"
         }
     }

@@ -1,5 +1,7 @@
 package id.nusantaratv.player.ui.home
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -35,10 +37,12 @@ import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.LiveTv
+import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -331,6 +335,16 @@ fun HomeScreen(
                             }
                         }
 
+                        // Official free web portals for token-gated national broadcasters
+                        if ((uiState.selectedCategory == TvUiState.CATEGORY_ALL ||
+                                uiState.selectedCategory == "Nasional") &&
+                            uiState.searchQuery.isBlank()
+                        ) {
+                            item(span = { GridItemSpan(maxLineSpan) }) {
+                                OfficialPortalsRow()
+                            }
+                        }
+
                         items(uiState.visibleChannels, key = { it.id }) { channel ->
                             ChannelGridCard(
                                 channel = channel,
@@ -357,6 +371,15 @@ fun HomeScreen(
                                     recentChannels = uiState.recentChannels,
                                     onPlayChannel = onPlayChannel,
                                 )
+                            }
+                        }
+
+                        if ((uiState.selectedCategory == TvUiState.CATEGORY_ALL ||
+                                uiState.selectedCategory == "Nasional") &&
+                            uiState.searchQuery.isBlank()
+                        ) {
+                            item {
+                                OfficialPortalsRow()
                             }
                         }
 
@@ -636,7 +659,14 @@ private fun ChannelGridCard(
                             fontSize = 11.sp,
                             maxLines = 1,
                         )
-                        if (channel.isGeoBlocked) {
+                        if (channel.backupSources.isNotEmpty()) {
+                            Text(
+                                text = "• ${channel.allSources.size} srv",
+                                color = LiveEmerald,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        } else if (channel.isGeoBlocked) {
                             Text(
                                 text = "• Geo",
                                 color = GoldFavorite,
@@ -821,3 +851,75 @@ private fun EmptyState(
         }
     }
 }
+
+private data class OfficialPortal(val name: String, val url: String)
+
+private val OFFICIAL_PORTALS = listOf(
+    OfficialPortal("RCTI / MNCTV / GTV", "https://www.rctiplus.com/tv/rcti"),
+    OfficialPortal("Trans TV", "https://www.transtv.co.id/live"),
+    OfficialPortal("Trans7", "https://www.trans7.co.id/live"),
+    OfficialPortal("CNN Indonesia", "https://www.cnnindonesia.com/tv"),
+    OfficialPortal("CNBC Indonesia", "https://www.cnbcindonesia.com/tv"),
+    OfficialPortal("ANTV", "https://www.antvklik.com/livestream"),
+    OfficialPortal("RTV", "https://www.rtv.co.id/"),
+    OfficialPortal("BeritaSatu", "https://www.beritasatu.com/beritasatu-live-streaming"),
+)
+
+@Composable
+private fun OfficialPortalsRow() {
+    val context = LocalContext.current
+    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(bottom = 8.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.OpenInBrowser,
+                contentDescription = null,
+                tint = LiveEmerald,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = "Web Resmi Gratis (Token/Geo)",
+                color = TextPrimary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(OFFICIAL_PORTALS, key = { it.name }) { portal ->
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = SurfaceElevated,
+                    border = BorderStroke(1.dp, SurfaceBorder),
+                    modifier = Modifier.clickable {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(portal.url)))
+                        }
+                    },
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(LiveEmerald),
+                        )
+                        Text(
+                            text = portal.name,
+                            color = TextPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+

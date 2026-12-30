@@ -60,6 +60,15 @@ class TvPreferences(private val context: Context) {
     }
 
     fun getActivePlaylistId(): String {
+        // One-time migration from v1.0.0 raw iptv-org default to verified v1.1.0 default
+        if (!prefs.getBoolean(KEY_MIGRATED_V110, false)) {
+            val prev = prefs.getString(KEY_ACTIVE_PLAYLIST, null)
+            prefs.edit().putBoolean(KEY_MIGRATED_V110, true).apply()
+            if (prev == null || prev == "iptv_org_indonesia") {
+                setActivePlaylistId(PlaylistSource.DEFAULT_ID)
+                return PlaylistSource.DEFAULT_ID
+            }
+        }
         return prefs.getString(KEY_ACTIVE_PLAYLIST, PlaylistSource.DEFAULT_ID)
             ?: PlaylistSource.DEFAULT_ID
     }
@@ -69,7 +78,8 @@ class TvPreferences(private val context: Context) {
     }
 
     fun getPlaylists(): List<PlaylistSource> {
-        val list = mutableListOf(PlaylistSource.DEFAULT)
+        val presetIds = PlaylistSource.PRESETS.map { it.id }.toSet()
+        val list = PlaylistSource.PRESETS.toMutableList()
         val raw = prefs.getString(KEY_CUSTOM_PLAYLISTS, null) ?: return list
         runCatching {
             val arr = JSONArray(raw)
@@ -78,7 +88,7 @@ class TvPreferences(private val context: Context) {
                 val id = obj.optString("id")
                 val name = obj.optString("name")
                 val url = obj.optString("url")
-                if (id.isNotBlank() && name.isNotBlank() && url.isNotBlank()) {
+                if (id.isNotBlank() && name.isNotBlank() && url.isNotBlank() && id !in presetIds) {
                     list.add(PlaylistSource(id = id, name = name, url = url, isDefault = false))
                 }
             }
@@ -86,9 +96,10 @@ class TvPreferences(private val context: Context) {
         return list
     }
 
-    fun saveCustomPlaylists(customPlaylists: List<PlaylistSource>) {
+    fun saveCustomPlaylists(allPlaylists: List<PlaylistSource>) {
+        val presetIds = PlaylistSource.PRESETS.map { it.id }.toSet()
         val arr = JSONArray()
-        customPlaylists.filterNot { it.isDefault }.forEach { pl ->
+        allPlaylists.filterNot { it.isDefault || it.id in presetIds }.forEach { pl ->
             arr.put(
                 JSONObject().apply {
                     put("id", pl.id)
@@ -170,6 +181,7 @@ class TvPreferences(private val context: Context) {
         private const val KEY_ACTIVE_PLAYLIST = "active_playlist_id"
         private const val KEY_CUSTOM_PLAYLISTS = "custom_playlists"
         private const val KEY_CUSTOM_CHANNELS = "custom_channels"
+        private const val KEY_MIGRATED_V110 = "migrated_v110_verified_playlist"
         private const val MAX_RECENT = 12
     }
 }

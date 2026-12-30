@@ -15,11 +15,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.PlaylistPlay
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -131,7 +131,7 @@ fun PlaylistSheet(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
-                                imageVector = if (isActive) Icons.Rounded.CheckCircle else Icons.Rounded.PlaylistPlay,
+                                imageVector = if (isActive) Icons.Rounded.CheckCircle else Icons.AutoMirrored.Rounded.PlaylistPlay,
                                 contentDescription = null,
                                 tint = if (isActive) LiveEmerald else TextSecondary,
                             )
@@ -153,7 +153,7 @@ fun PlaylistSheet(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            if (!playlist.isDefault) {
+                            if (PlaylistSource.PRESETS.none { it.id == playlist.id }) {
                                 IconButton(onClick = { onDeletePlaylist(playlist) }) {
                                     Icon(Icons.Rounded.DeleteOutline, contentDescription = "Hapus", tint = TextMuted)
                                 }
