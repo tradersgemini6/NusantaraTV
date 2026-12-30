@@ -55,6 +55,7 @@ object M3uParser {
         var pendingReferrer: String? = null
         var pendingOrigin: String? = null
         var pendingOfficialWeb: String? = null
+        var pendingIsWebOnly = false
         val pendingBackups = mutableListOf<StreamSource>()
 
         fun resetPending() {
@@ -66,6 +67,7 @@ object M3uParser {
             pendingReferrer = null
             pendingOrigin = null
             pendingOfficialWeb = null
+            pendingIsWebOnly = false
             pendingBackups.clear()
         }
 
@@ -98,6 +100,10 @@ object M3uParser {
                     pendingOfficialWeb = attrs["official-url"]?.takeIf { it.isNotBlank() }
 
                     pendingName = rawTitle.ifBlank { attrs["tvg-name"].orEmpty() }
+                }
+
+                line.startsWith("#EXTMODE:", ignoreCase = true) -> {
+                    pendingIsWebOnly = line.substringAfter(":").trim().equals("web", ignoreCase = true)
                 }
 
                 line.startsWith("#EXTVLCOPT:") -> {
@@ -187,7 +193,8 @@ object M3uParser {
                                 referrer = pendingReferrer,
                                 origin = pendingOrigin ?: deriveOrigin(pendingReferrer),
                                 backupSources = pendingBackups.toList(),
-                                officialWebUrl = pendingOfficialWeb,
+                                officialWebUrl = pendingOfficialWeb ?: if (pendingIsWebOnly) url else null,
+                                isWebOnly = pendingIsWebOnly,
                             )
                         )
                     }
@@ -254,6 +261,7 @@ object M3uParser {
         origin: String?,
         backupSources: List<StreamSource>,
         officialWebUrl: String?,
+        isWebOnly: Boolean,
     ): TvChannel {
         val isGeoBlocked = rawName.contains("[Geo-blocked]", ignoreCase = true)
         val isNot247 = rawName.contains("[Not 24/7]", ignoreCase = true)
@@ -293,6 +301,7 @@ object M3uParser {
             origin = origin,
             backupSources = backupSources,
             officialWebUrl = officialWebUrl,
+            isWebOnly = isWebOnly,
             quality = quality,
             isGeoBlocked = isGeoBlocked,
             isNot247 = isNot247,

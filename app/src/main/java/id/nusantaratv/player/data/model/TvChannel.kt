@@ -18,6 +18,7 @@ data class TvChannel(
     val origin: String? = null,
     val backupSources: List<StreamSource> = emptyList(),
     val officialWebUrl: String? = null,
+    val isWebOnly: Boolean = false,
     val quality: String? = null,
     val isGeoBlocked: Boolean = false,
     val isNot247: Boolean = false,

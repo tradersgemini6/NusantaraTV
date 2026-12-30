@@ -27,6 +27,7 @@ data class TvUiState(
     val lastUpdatedMillis: Long = 0L,
     val statusMessage: String? = null,
     val activeChannel: TvChannel? = null,
+    val activeWebMode: Boolean = false,
     val showPlaylistSheet: Boolean = false,
 ) {
     val visibleChannels: List<TvChannel>
@@ -177,13 +178,21 @@ class TvViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update {
             it.copy(
                 activeChannel = channel,
+                activeWebMode = channel.isWebOnly,
                 recentIds = recent,
             )
         }
     }
 
+    fun switchToInAppWeb() {
+        _uiState.update { state ->
+            if (state.activeChannel?.officialWebUrl.isNullOrBlank()) state
+            else state.copy(activeWebMode = true)
+        }
+    }
+
     fun closePlayer() {
-        _uiState.update { it.copy(activeChannel = null) }
+        _uiState.update { it.copy(activeChannel = null, activeWebMode = false) }
     }
 
     fun playAdjacentChannel(offset: Int) {

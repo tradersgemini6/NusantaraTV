@@ -16,6 +16,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import id.nusantaratv.player.ui.home.HomeScreen
 import id.nusantaratv.player.ui.home.TvViewModel
 import id.nusantaratv.player.ui.player.PlayerScreen
+import id.nusantaratv.player.ui.player.WebPlayerScreen
 import id.nusantaratv.player.ui.settings.PlaylistSheet
 import id.nusantaratv.player.ui.theme.NusantaraTvTheme
 
@@ -32,19 +33,42 @@ class MainActivity : ComponentActivity() {
             NusantaraTvTheme {
                 val uiState by viewModel.uiState.collectAsStateWithLifecycle()
                 val activeChannel = uiState.activeChannel
+                val channelPool = uiState.visibleChannels.ifEmpty { uiState.allChannels }
 
                 if (activeChannel != null) {
-                    PlayerScreen(
-                        channel = activeChannel,
-                        channels = uiState.visibleChannels.ifEmpty { uiState.allChannels },
-                        isInPipMode = isInPipMode,
-                        onBack = { viewModel.closePlayer() },
-                        onSelectChannel = { viewModel.playChannel(it) },
-                        onPrevChannel = { viewModel.playAdjacentChannel(-1) },
-                        onNextChannel = { viewModel.playAdjacentChannel(1) },
-                        onToggleFavorite = { viewModel.toggleFavorite(it) },
-                        onEnterPip = { enterPipIfSupported() },
-                    )
+                    val useWebPlayer = (activeChannel.isWebOnly || uiState.activeWebMode) &&
+                        !activeChannel.officialWebUrl.isNullOrBlank()
+
+                    if (useWebPlayer) {
+                        WebPlayerScreen(
+                            title = activeChannel.name,
+                            url = activeChannel.officialWebUrl.orEmpty(),
+                            logoUrl = activeChannel.logoUrl,
+                            initials = activeChannel.initials,
+                            category = activeChannel.category,
+                            isFavorite = activeChannel.isFavorite,
+                            channels = channelPool,
+                            currentChannelId = activeChannel.id,
+                            onBack = { viewModel.closePlayer() },
+                            onToggleFavorite = { viewModel.toggleFavorite(activeChannel.id) },
+                            onSelectChannel = { viewModel.playChannel(it) },
+                            onPrevChannel = { viewModel.playAdjacentChannel(-1) },
+                            onNextChannel = { viewModel.playAdjacentChannel(1) },
+                        )
+                    } else {
+                        PlayerScreen(
+                            channel = activeChannel,
+                            channels = channelPool,
+                            isInPipMode = isInPipMode,
+                            onBack = { viewModel.closePlayer() },
+                            onSelectChannel = { viewModel.playChannel(it) },
+                            onPrevChannel = { viewModel.playAdjacentChannel(-1) },
+                            onNextChannel = { viewModel.playAdjacentChannel(1) },
+                            onToggleFavorite = { viewModel.toggleFavorite(it) },
+                            onEnterPip = { enterPipIfSupported() },
+                            onOpenInAppWeb = { viewModel.switchToInAppWeb() },
+                        )
+                    }
                 } else {
                     HomeScreen(
                         uiState = uiState,
@@ -78,7 +102,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (viewModel.uiState.value.activeChannel != null) {
+        val state = viewModel.uiState.value
+        if (state.activeChannel != null && !state.activeWebMode && !state.activeChannel.isWebOnly) {
             enterPipIfSupported()
         }
     }

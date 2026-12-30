@@ -1,4 +1,48 @@
 #EXTM3U
+#EXTINF:-1 tvg-id="SCTV.id@SD" tvg-logo="https://i.imgur.com/EMmOvnQ.png" group-title="Nasional",SCTV
+#EXTMODE:web
+#EXTWEB:https://www.vidio.com/live/204-sctv
+https://www.vidio.com/live/204-sctv
+#EXTINF:-1 tvg-id="RCTI.id@HD" tvg-logo="https://i.imgur.com/iLFx8ia.png" group-title="Nasional",RCTI
+#EXTMODE:web
+#EXTWEB:https://www.rctiplus.com/tv/rcti
+https://www.rctiplus.com/tv/rcti
+#EXTINF:-1 tvg-id="MNCTV.id@HD" tvg-logo="https://upload.wikimedia.org/wikipedia/commons/thumb/3/3a/MNCTV_logo.svg/960px-MNCTV_logo.svg.png" group-title="Nasional",MNCTV
+#EXTMODE:web
+#EXTWEB:https://www.rctiplus.com/tv/mnctv
+https://www.rctiplus.com/tv/mnctv
+#EXTINF:-1 tvg-id="GTV.id@HD" tvg-logo="https://i.imgur.com/jjuKnYs.png" group-title="Nasional",GTV
+#EXTMODE:web
+#EXTWEB:https://www.rctiplus.com/tv/gtv
+https://www.rctiplus.com/tv/gtv
+#EXTINF:-1 tvg-id="TransTV.id@HD" tvg-logo="https://upload.wikimedia.org/wikipedia/en/thumb/6/62/Trans_TV_2013.svg/960px-Trans_TV_2013.svg.png" group-title="Nasional",Trans TV
+#EXTMODE:web
+#EXTWEB:https://www.transtv.co.id/live
+https://www.transtv.co.id/live
+#EXTINF:-1 tvg-id="Trans7.id@HD" tvg-logo="https://i.imgur.com/fAbGImS.png" group-title="Nasional",Trans7
+#EXTMODE:web
+#EXTWEB:https://www.vidio.com/live/734-trans7
+https://www.vidio.com/live/734-trans7
+#EXTINF:-1 tvg-id="ANTV.id@SD" tvg-logo="https://upload.wikimedia.org/wikipedia/commons/thumb/2/2e/Antv_logo.svg/960px-Antv_logo.svg.png" group-title="Nasional",ANTV
+#EXTMODE:web
+#EXTWEB:https://www.antvklik.com/livestream
+https://www.antvklik.com/livestream
+#EXTINF:-1 tvg-id="RTV.id@SD" tvg-logo="https://upload.wikimedia.org/wikipedia/commons/thumb/6/62/Rajawali_Televisi_logo_%282024%29.svg/960px-Rajawali_Televisi_logo_%282024%29.svg.png" group-title="Nasional",RTV
+#EXTMODE:web
+#EXTWEB:https://www.rtv.co.id/
+https://www.rtv.co.id/
+#EXTINF:-1 tvg-id="CNNIndonesia.id@SD" tvg-logo="https://i.imgur.com/l0JyOrm.png" group-title="Berita",CNN Indonesia
+#EXTMODE:web
+#EXTWEB:https://www.cnnindonesia.com/tv
+https://www.cnnindonesia.com/tv
+#EXTINF:-1 tvg-id="CNBCIndonesia.id@SD" tvg-logo="https://upload.wikimedia.org/wikipedia/commons/thumb/5/51/CNBC_Indonesia_2025.svg/960px-CNBC_Indonesia_2025.svg.png" group-title="Bisnis",CNBC Indonesia
+#EXTMODE:web
+#EXTWEB:https://www.cnbcindonesia.com/tv
+https://www.cnbcindonesia.com/tv
+#EXTINF:-1 tvg-id="BeritaSatu.id@SD" tvg-logo="https://i.postimg.cc/6pycF7Vx/300px-IDTV.png" group-title="Berita",BeritaSatu
+#EXTMODE:web
+#EXTWEB:https://www.beritasatu.com/beritasatu-live-streaming
+https://www.beritasatu.com/beritasatu-live-streaming
 #EXTINF:-1 tvg-id="TVRI.id@SD" tvg-logo="https://upload.wikimedia.org/wikipedia/commons/thumb/e/eb/TVRILogo2019.svg/960px-TVRILogo2019.svg.png" http-user-agent="Mozilla/5.0" http-referrer="https://klik.tvri.go.id/" http-origin="https://klik.tvri.go.id" group-title="Nasional",TVRI Nasional (1080p)
 #EXTVLCOPT:http-user-agent=Mozilla/5.0
 #EXTVLCOPT:http-referrer=https://klik.tvri.go.id/
@@ -17,10 +61,6 @@ https://ott-balancer.tvri.go.id/live/eds/SportHD/hls/SportHD.m3u8
 #EXTVLCOPT:http-origin=https://klik.tvri.go.id
 #EXTWEB:https://klik.tvri.go.id/detailchannel/TVRI_CH_02v
 https://ott-balancer.tvri.go.id/live/eds/TVRIWorld/hls/TVRIWorld.m3u8
-#EXTINF:-1 tvg-id="SCTV.id@SD" tvg-logo="https://i.imgur.com/EMmOvnQ.png" http-user-agent="Mozilla/5.0" group-title="Nasional",SCTV (720p)
-#EXTVLCOPT:http-user-agent=Mozilla/5.0
-#EXTWEB:https://www.vidio.com/live/204-sctv
-https://cdnjktbpid01.transvision.co.id/riutx01-1e53a0a17dec3e103432eeb8b5cdb31b/hls/U0NUVi1teQ/index.m3u8
 #EXTINF:-1 tvg-id="Indosiar.id@HD" tvg-logo="https://upload.wikimedia.org/wikipedia/commons/thumb/c/c8/Indosiar_2015.svg/960px-Indosiar_2015.svg.png" http-user-agent="DENSGO/3.00.00 (Linux;Android 15.0.0;) ExoPlayerLib/2.19.1" http-referrer="https://www.dens.tv/" http-origin="https://www.dens.tv" group-title="Nasional",Indosiar (720p)
 #EXTVLCOPT:http-user-agent=DENSGO/3.00.00 (Linux;Android 15.0.0;) ExoPlayerLib/2.19.1
 #EXTVLCOPT:http-referrer=https://www.dens.tv/

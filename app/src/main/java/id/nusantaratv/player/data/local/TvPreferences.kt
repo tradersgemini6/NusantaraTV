@@ -60,14 +60,15 @@ class TvPreferences(private val context: Context) {
     }
 
     fun getActivePlaylistId(): String {
-        // One-time migration from v1.0.0 raw iptv-org default to verified v1.1.0 default
-        if (!prefs.getBoolean(KEY_MIGRATED_V110, false)) {
-            val prev = prefs.getString(KEY_ACTIVE_PLAYLIST, null)
-            prefs.edit().putBoolean(KEY_MIGRATED_V110, true).apply()
-            if (prev == null || prev == "iptv_org_indonesia") {
-                setActivePlaylistId(PlaylistSource.DEFAULT_ID)
-                return PlaylistSource.DEFAULT_ID
+        // One-time migration on v1.2.0 to drop cached DRM SCTV playlist & load fresh in-app channels
+        if (!prefs.getBoolean(KEY_MIGRATED_V120, false)) {
+            prefs.edit().putBoolean(KEY_MIGRATED_V120, true).apply()
+            val dir = File(context.filesDir, "playlists")
+            if (dir.exists()) {
+                File(dir, "${PlaylistSource.DEFAULT_ID}.m3u").delete()
             }
+            setActivePlaylistId(PlaylistSource.DEFAULT_ID)
+            return PlaylistSource.DEFAULT_ID
         }
         return prefs.getString(KEY_ACTIVE_PLAYLIST, PlaylistSource.DEFAULT_ID)
             ?: PlaylistSource.DEFAULT_ID
@@ -181,7 +182,7 @@ class TvPreferences(private val context: Context) {
         private const val KEY_ACTIVE_PLAYLIST = "active_playlist_id"
         private const val KEY_CUSTOM_PLAYLISTS = "custom_playlists"
         private const val KEY_CUSTOM_CHANNELS = "custom_channels"
-        private const val KEY_MIGRATED_V110 = "migrated_v110_verified_playlist"
+        private const val KEY_MIGRATED_V120 = "migrated_v120_inapp_sctv_fix"
         private const val MAX_RECENT = 12
     }
 }

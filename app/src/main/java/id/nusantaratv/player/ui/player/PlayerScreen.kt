@@ -1,9 +1,7 @@
 package id.nusantaratv.player.ui.player
 
 import android.app.Activity
-import android.content.Intent
 import android.content.pm.ActivityInfo
-import android.net.Uri
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
@@ -48,7 +46,7 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.FullscreenExit
-import androidx.compose.material.icons.rounded.OpenInBrowser
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SignalWifiOff
@@ -140,6 +138,7 @@ fun PlayerScreen(
     onNextChannel: () -> Unit,
     onToggleFavorite: (String) -> Unit,
     onEnterPip: () -> Unit,
+    onOpenInAppWeb: () -> Unit,
 ) {
     val context = LocalContext.current
     val activity = context as? Activity
@@ -578,18 +577,10 @@ fun PlayerScreen(
                     }
                     if (!channel.officialWebUrl.isNullOrBlank()) {
                         Spacer(Modifier.height(12.dp))
-                        OutlinedButton(
-                            onClick = {
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(Intent.ACTION_VIEW, Uri.parse(channel.officialWebUrl))
-                                    )
-                                }
-                            }
-                        ) {
-                            Icon(Icons.Rounded.OpenInBrowser, contentDescription = null, tint = GoldFavorite, modifier = Modifier.size(18.dp))
+                        OutlinedButton(onClick = onOpenInAppWeb) {
+                            Icon(Icons.Rounded.Language, contentDescription = null, tint = GoldFavorite, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Tonton di Web Resmi Gratis", color = GoldFavorite)
+                            Text("Buka Pemutar Web In-App", color = GoldFavorite)
                         }
                     }
                 }
@@ -685,6 +676,16 @@ fun PlayerScreen(
                                     )
                                 }
                             }
+                        }
+                    }
+
+                    if (!channel.officialWebUrl.isNullOrBlank()) {
+                        IconButton(onClick = onOpenInAppWeb) {
+                            Icon(
+                                imageVector = Icons.Rounded.Language,
+                                contentDescription = "Mode Web In-App",
+                                tint = LiveEmerald,
+                            )
                         }
                     }
 
