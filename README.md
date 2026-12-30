@@ -1,6 +1,14 @@
 # Nusantara TV — Aplikasi Android TV Indonesia Gratis
 
+[![Download APK](https://img.shields.io/badge/Download-APK%20v1.0.0-E50914?style=for-the-badge&logo=android&logoColor=white)](https://github.com/tradersgemini6/NusantaraTV/raw/main/releases/NusantaraTV-v1.0.0-debug.apk)
+
 Aplikasi Android modern (Kotlin + Jetpack Compose + Media3 ExoPlayer) untuk menonton siaran TV Indonesia gratis dari playlist M3U publik (default: [iptv-org Indonesia](https://iptv-org.github.io/iptv/countries/id.m3u)).
+
+## Download & Instalasi Cepat (HP Android / Android TV)
+1. Unduh langsung APK: **[NusantaraTV-v1.0.0-debug.apk](https://github.com/tradersgemini6/NusantaraTV/raw/main/releases/NusantaraTV-v1.0.0-debug.apk)** (~20 MB).
+2. Buka file APK yang sudah diunduh.
+3. Izinkan *Install from unknown sources / Sumber tidak dikenal* jika diminta.
+4. Selesai! Buka **Nusantara TV** dan pilih saluran yang ingin ditonton.
 
 ## Fitur Utama
 - **170+ Saluran TV Indonesia Gratis**: Daftar saluran bawaan siap pakai saat offline + sinkronisasi otomatis ke playlist publik terbaru (`iptv-org/iptv`).
@@ -19,16 +27,21 @@ Aplikasi Android modern (Kotlin + Jetpack Compose + Media3 ExoPlayer) untuk meno
   - Opsi sembunyikan saluran *Geo-blocked* (berguna saat berada di luar Indonesia).
 - **Tema Gelap Modern & Ramah Android TV (Leanback)**.
 
-## Cara Build
-1. Buka folder `/home/antigravity/NusantaraTV` di Android Studio, **atau** build melalui terminal:
+## Cara Build dari Source
+1. Clone repositori:
+   ```bash
+   git clone https://github.com/tradersgemini6/NusantaraTV.git
+   cd NusantaraTV
+   ```
+2. Buka di Android Studio, **atau** build melalui terminal:
    ```bash
    gradle assembleDebug
    ```
-2. File APK hasil build berada di:
+3. File APK hasil build berada di:
    ```
    app/build/outputs/apk/debug/app-debug.apk
    ```
-3. Pasang ke perangkat Android via ADB:
+4. Pasang ke perangkat Android via ADB:
    ```bash
    adb install -r app/build/outputs/apk/debug/app-debug.apk
    ```
